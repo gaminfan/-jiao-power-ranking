@@ -1,1 +1,6 @@
-# -jiao-power-ranking
+# 釂就是街舞｜戰力積分簿
+
+獨立的戰力積分 App（PWA）。用 iPhone Safari 打開網址，按「分享 → 加入主畫面」即可安裝。
+
+- 舞者資料存在手機瀏覽器裡，不會上傳到這個 repo；換機請用 App 內的「含照片的 JSON 備份」。
+- 這個 repo 只放 App 程式與預設素材。

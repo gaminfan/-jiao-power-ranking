@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#120d18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="戰力積分簿">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="icon" href="assets/icon-192.png">
+<title>釂就是街舞｜戰力積分簿</title>
+<meta name="claude:search" content="街舞 battle 戰力積分簿：編輯舞者、輸入每屆八強到冠軍賽果，自動算積分與排名，產生 16 人一張的通行證風格戰力榜圖，可下載 IG 貼文、限動 PNG 與整套 ZIP。也有淘汰對戰圖、年度 32 強配對與含照片的 JSON 備份。深紫底配金色。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+TC:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#120d18;--panel:#1d1527;--line:#3a2b4a;--ink:#f4eefb;--sub:#b9aac9;--gold:#e8be6e;--gold2:#ffe4a0;--red:#ff6b6b;--ok:#7ddc9a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+header{padding-top:max(14px,env(safe-area-inset-top))!important;background:linear-gradient(180deg,#2a1838,#120d18);border-bottom:1px solid var(--line);padding:14px 16px 0;position:sticky;top:0;z-index:5}
+.top{display:flex;align-items:center;gap:12px;max-width:1240px;margin:auto}
+.top h1{font:900 22px/1.1 "Noto Sans TC",sans-serif;margin:0;flex:1}
+.top h1 span{font:400 15px Anton,sans-serif;color:var(--gold);display:block;letter-spacing:.02em}
+#wsBadge{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--gold);color:var(--gold)}
+#wsBadge.test{background:#ff6b6b;color:#1a0b0b;border-color:#ff6b6b}
+nav{display:flex;gap:4px;max-width:1240px;margin:10px auto 0;overflow-x:auto}
+nav button{flex:none;background:none;border:0;color:var(--sub);font:700 15px "Noto Sans TC";padding:10px 14px;border-bottom:3px solid transparent;cursor:pointer;min-height:44px}
+nav button[aria-selected=true]{color:var(--gold2);border-color:var(--gold)}
+main{max-width:1240px;margin:auto;padding:16px}
+section[hidden]{display:none}
+h2{font:900 24px/1.2 "Noto Sans TC";margin:4px 0 12px}
+h3{font:700 17px "Noto Sans TC";margin:18px 0 8px;color:var(--gold2)}
+p.note{color:var(--sub);font-size:14px;margin:6px 0}
+button,.btn{font:700 15px "Noto Sans TC";background:#2b2038;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-height:44px;cursor:pointer}
+button.pri{background:var(--gold);color:#1a1208;border-color:var(--gold)}
+button.dan{color:var(--red);border-color:#6a2b35}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+input,select,textarea{font:16px "Noto Sans TC";background:#0f0a14;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--gold)}
+input[type=range]{padding:0;accent-color:var(--gold)}
+label{display:block;font-size:14px;color:var(--sub)}
+label.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;min-height:44px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.board{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:900px){.board{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+.preview{background:#000;border-radius:14px;overflow:hidden;border:1px solid var(--line);align-self:start}
+.preview canvas{display:block;width:100%;height:auto;cursor:pointer}
+.warn{background:#3a1c22;border:1px solid #7a2e3a;color:#ffd1d1;border-radius:12px;padding:10px 14px;margin:8px 0;font-size:15px}
+.okbox{background:#16301f;border:1px solid #2f6a43;color:#c9f4d6;border-radius:12px;padding:10px 14px;margin:8px 0;font-size:15px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:none;flex:1}
+.seg button[aria-pressed=true]{background:var(--gold);color:#1a1208}
+.list{display:flex;flex-direction:column;gap:6px}
+.pl{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;cursor:pointer;min-height:64px;text-align:left;width:100%;font-weight:500}
+.pl img,.pl .ph{width:48px;height:48px;border-radius:10px;object-fit:cover;flex:none;background:#2a1d3a;display:grid;place-items:center;color:#8f7aa8;font-weight:900}
+.pl .nm{flex:1;font-weight:700}
+.pl .nm small{display:block;color:var(--sub);font-weight:500;font-size:13px}
+.pl .sc{font:400 24px Anton;color:var(--gold2)}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#3a1c22;color:#ffb3b3;font-weight:700}
+.tag.g{background:#3b3016;color:var(--gold2)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.br{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:center}
+@media(max-width:640px){.br{grid-template-columns:minmax(0,1fr)}}
+.match{background:#0f0a14;border:1px solid var(--line);border-radius:12px;padding:6px;margin:6px 0}
+.match .lbl{font-size:12px;color:var(--sub);padding:2px 6px}
+.match button{display:flex;width:100%;justify-content:space-between;background:none;border:0;border-radius:8px;text-align:left;font-weight:700}
+.match button.win{background:#3b3016;color:var(--gold2)}
+.match button.lose{color:#7d6f8c}
+.match button small{font-weight:500;color:var(--sub)}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--gold);border-radius:16px;padding:0;width:min(560px,96vw);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog .in{padding:16px;overflow:auto;max-height:92vh}
+.thumb{width:168px;height:168px;border-radius:16px;border:3px solid var(--gold);display:block}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#1a1208;font-weight:700;padding:10px 18px;border-radius:99px;z-index:20;display:none;max-width:90vw}
+.seat{display:flex;gap:8px;align-items:center;background:#0f0a14;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:4px 0}
+.seat b{font:400 20px Anton;color:var(--gold);width:34px}
+.seat span{flex:1}
+.seat button{min-height:40px;padding:6px 10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+.big{font:400 30px Anton;color:var(--gold2)}
+#imgView img{width:100%;display:block;border-radius:10px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1><span>JIAO POWER RANKING</span>釂就是街舞｜戰力積分簿</h1>
+    <span id="wsBadge">正式資料</span>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-tab="board" aria-selected="true">戰力榜</button>
+    <button role="tab" data-tab="players">舞者</button>
+    <button role="tab" data-tab="events">每屆賽果</button>
+    <button role="tab" data-tab="annual">年度總冠軍賽</button>
+    <button role="tab" data-tab="backup">備份與設定</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-board">
+    <div id="boardWarn"></div>
+    <div class="board">
+      <div class="preview"><canvas id="pv" width="1080" height="1350" aria-label="戰力榜預覽，點卡片可編輯該舞者"></canvas></div>
+      <div>
+        <h2 id="boardTitle">戰力榜</h2>
+        <p class="note">所有有分的舞者都會上榜，每 16 人一張。點預覽裡的卡片可以直接改那位舞者。</p>
+        <h3>頁次</h3>
+        <div class="row" id="pages"></div>
+        <h3>尺寸</h3>
+        <div class="seg" id="fmt">
+          <button data-f="post" aria-pressed="true">IG 貼文 1080×1350</button>
+          <button data-f="story" aria-pressed="false">限動 1080×1920</button>
+        </div>
+        <h3>下載</h3>
+        <div class="row">
+          <button class="pri" id="dlOne">下載這張 PNG</button>
+          <button id="dlZip">整套 ZIP（全部頁次、兩種尺寸）</button>
+        </div>
+        <p class="note" id="dlNote"></p>
+        <h3>這張的名單</h3>
+        <div class="list" id="pageList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-players" hidden>
+    <h2>舞者</h2>
+    <div class="row">
+      <input id="pq" placeholder="搜尋舞者名字或別名" style="flex:1 1 220px">
+      <button class="pri" id="addP">＋ 新增舞者</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div class="seg" id="pf" style="flex:1 1 260px">
+        <button data-v="all" aria-pressed="true">全部</button>
+        <button data-v="missing" aria-pressed="false">缺照片</button>
+      </div>
+      <button id="pasteBtn">貼上名單</button>
+      <button id="batchBtn">批次匯入照片</button>
+      <input type="file" id="batchIn" accept="image/*" multiple hidden>
+    </div>
+    <p class="note">批次匯入：照片檔名取成舞者名字（例如「黑人.jpg」），會自動配對；別名也可以。</p>
+    <div id="batchRes"></div>
+    <div class="list" id="plist" style="margin-top:10px"></div>
+  </section>
+
+  <section id="tab-events" hidden>
+    <h2>每屆賽果與淘汰圖</h2>
+    <p class="note">點勝者就會更新積分。按錯可以直接點另一位，受影響的後面場次會自動清掉。積分是依賽果重新計算，重複點不會重複加分。</p>
+    <div class="row">
+      <button class="pri" id="addE">＋ 新增一屆</button>
+      <button id="dlAllBr">整批匯出對戰圖 ZIP</button>
+    </div>
+    <div id="elist"></div>
+  </section>
+
+  <section id="tab-annual" hidden>
+    <h2>年度總冠軍賽（32 強）</h2>
+    <div id="annualBox"></div>
+  </section>
+
+  <section id="tab-backup" hidden>
+    <h2>備份與設定</h2>
+    <div class="card">
+      <h3 style="margin-top:0">資料存在哪裡</h3>
+      <p class="note">資料存在你現在用的這個瀏覽器裡，不會自動跨裝置同步。換手機或清除瀏覽器資料前，先下載「含照片的 JSON 備份」，到新裝置再還原。iPhone 的 Safari 太久沒打開也可能清掉資料，建議每次賽後備份一次。</p>
+      <p class="note" id="storeInfo"></p>
+      <div class="row">
+        <button class="pri" id="bkOut">下載含照片的 JSON 備份</button>
+        <button id="bkInBtn">從 JSON 還原</button>
+        <input type="file" id="bkIn" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">正式資料／測試副本</h3>
+      <p class="note">要試功能時切到測試副本，怎麼改都不會動到正式紀錄。</p>
+      <div class="row">
+        <button id="wsMain">用正式資料</button>
+        <button id="wsTest">用測試副本</button>
+        <button id="wsCopy">把正式資料複製成新的測試副本</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">圖上的文字</h3>
+      <div class="grid2" id="texts"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">計分規則</h3>
+      <p class="note">冠軍 +100、亞軍 +70、四強止步 +50、八強止步 +30；種子另加 +10，可跟成績分累加。冠軍算一面金牌、亞軍算一面銀牌。先比總分；同分時先達到該分數的人在前；同一屆達到再比參加屆數，多的在前。資料不足就保留同名次，碰到前 4 名或前 16 名的資格線會提醒你核對。</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg"><div class="in" id="dlgIn"></div></dialog>
+<div id="toast" role="status"></div>
+<input type="file" id="oneIn" accept="image/*" hidden>
+<script src="vendor/jszip.min.js"></script>
+<script src="app.js"></script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+</body>
+</html>
