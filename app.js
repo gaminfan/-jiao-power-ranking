@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const pad2 = n => String(n).padStart(2, '0');
-const toast = (m, ms = 2600) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', ms); };
+const toast = (m, ms = 2600) => { const t = $('#toast'); const d = document.getElementById('dlg'); const host = d && d.open ? d : document.body; if (t.parentNode !== host) host.appendChild(t); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', ms); };
 
 /* ---------- storage (IndexedDB, memory fallback) ---------- */
 const mem = new Map();
@@ -430,10 +430,10 @@ function showImage(url, name) {
 
 /* ---------- dialog ---------- */
 const dlg = $('#dlg');
-function openDlg(html, bind) { $('#dlgIn').innerHTML = html; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); $('#dlgIn').querySelectorAll('[data-close]').forEach(b => b.onclick = closeDlg); bind && bind($('#dlgIn')); }
+function openDlg(html, bind) { $('#dlgIn').innerHTML = '<button class="x" data-close aria-label="關閉">✕</button>' + html; dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); $('#dlgIn').querySelectorAll('[data-close]').forEach(b => b.onclick = closeDlg); bind && bind($('#dlgIn')); }
 function closeDlg() { dlg.close ? dlg.close() : dlg.removeAttribute('open'); }
 function ask(msg, okLabel = '確定', danger = false) {
-  return new Promise(res => openDlg(`<p style="font-size:17px">${esc(msg)}</p><div class="row"><button class="${danger ? 'dan' : 'pri'}" id="aOk">${esc(okLabel)}</button><button id="aNo">取消</button></div>`, el => {
+  return new Promise(res => openDlg(`<p style="font-size:17px;white-space:pre-line">${esc(msg)}</p><div class="row"><button class="${danger ? 'dan' : 'pri'}" id="aOk">${esc(okLabel)}</button><button id="aNo">取消</button></div>`, el => {
     el.querySelector('#aOk').onclick = () => { closeDlg(); res(true); }; el.querySelector('#aNo').onclick = () => { closeDlg(); res(false); };
   }));
 }
@@ -585,7 +585,27 @@ function editPlayer(id, isNew) {
       const nm = el.querySelector('#fn').value.trim(); if (!nm) { toast('名字不能空白'); return; }
       const aliases = el.querySelector('#fa').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean);
       const clash = S.players.find(o => o.id !== p.id && [o.name, ...(o.aliases || [])].some(n => [nm, ...aliases].some(m => norm(m) === norm(n))));
-      if (clash) { toast(`「${clash.name}」已經存在，同一人請不要新增第二筆`); return; }
+      if (clash) {
+        const used = S.events.some(e => (e.slots || []).includes(p.id) || e.champion === p.id);
+        const keep = p, other = clash;
+        const sum = { score: (+el.querySelector('#fs').value || 0) + (+other.base.score || 0), gold: (+el.querySelector('#fg').value || 0) + (+other.base.gold || 0), silver: (+el.querySelector('#fv').value || 0) + (+other.base.silver || 0) };
+        const msg = `「${other.name}」已經是另一筆舞者。要合併成同一人嗎？\n合併後名字用「${nm}」，底分 ${sum.score}、金 ${sum.gold}、銀 ${sum.silver}（兩筆相加），賽果紀錄、照片和別名也會合在一起。`;
+        const crop = { z: +cz.value, x: +cx.value, y: +cy.value }, played = el.querySelector('#fp').value;
+        ask(msg, '合併成同一人').then(ok => {
+          if (!ok) { editPlayer(p.id); return; }
+          keep.name = nm; keep.crop = crop;
+          keep.aliases = [...new Set([...aliases, other.name, ...(other.aliases || [])].filter(a => norm(a) !== norm(nm)))];
+          const pl = played === '' ? null : +played, op = other.base.played;
+          keep.base = { ...sum, played: pl == null && op == null ? null : (pl || 0) + (op || 0) };
+          if (!keep.photo && other.photo) { keep.photo = other.photo; keep.crop = other.crop; }
+          const sw = id => id === other.id ? keep.id : id;
+          S.events.forEach(e => { e.slots = (e.slots || []).map(sw); e.seeds = [...new Set((e.seeds || []).map(sw))]; e.champion = sw(e.champion); if (e.w) { e.w.qf = e.w.qf.map(sw); e.w.sf = e.w.sf.map(sw); e.w.f = sw(e.w.f); } });
+          if (S.annual) { S.annual.order17 = [...new Set((S.annual.order17 || []).map(sw))]; if (S.annual.locked) { S.annual.locked.top = S.annual.locked.top.map(sw); S.annual.locked.champs = [...new Set(S.annual.locked.champs.map(sw))]; } }
+          S.players = S.players.filter(x => x.id !== other.id);
+          save(); render(); toast(`已合併：${nm}（底分 ${sum.score}）`);
+        });
+        return;
+      }
       p.name = nm; p.aliases = aliases;
       p.base = { score: +el.querySelector('#fs').value || 0, gold: +el.querySelector('#fg').value || 0, silver: +el.querySelector('#fv').value || 0, played: el.querySelector('#fp').value === '' ? null : +el.querySelector('#fp').value };
       p.crop = { z: +cz.value, x: +cx.value, y: +cy.value };
