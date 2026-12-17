@@ -77,7 +77,7 @@ async function loadWS(ws) {
   const b = $('#wsBadge'); b.textContent = ws === 'main' ? '正式資料' : '測試副本'; b.classList.toggle('test', ws !== 'main');
 }
 let saveT;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => store.set(WS + ':state', S).catch(() => toast('儲存失敗，請先下載備份')), 200); }
+function save() { clearTimeout(saveT); if (WS === 'main') CL.dirty = true; saveT = setTimeout(() => { const ws = WS; store.set(ws + ':state', S).then(() => { if (ws === 'main') { store.set('cloud:dirty', true); cloudPush(); } }).catch(() => toast('儲存失敗，請先下載備份')); }, 200); }
 
 /* ---------- scoring ---------- */
 const counted = e => !e.inBase && (e.kind === 'main' || e.inMain);
@@ -142,7 +142,7 @@ async function asset(path) {
 async function photoSrc(ref) {
   if (!ref) return null;
   if (ref.startsWith('asset:')) return ref.slice(6);
-  return await store.get(WS + ':photo:' + ref) || null;
+  return await store.get(WS + ':photo:' + ref) || await store.get('main:photo:' + ref) || await cloudPhoto(ref);
 }
 async function photoImg(ref) {
   if (!ref) return null;
@@ -748,6 +748,7 @@ function renderBackup() {
   $('#texts').innerHTML = Object.keys(DEFAULT_TEXTS).map(k => `<label>${TEXT_LABELS[k]}<input data-t="${k}" value="${esc(S.texts[k])}"></label>`).join('') + `<div class="row" style="align-self:end"><button id="tReset">恢復預設文字</button></div>`;
   $('#texts').querySelectorAll('[data-t]').forEach(i => i.onchange = () => { S.texts[i.dataset.t] = i.value; save(); toast('已更新'); });
   $('#tReset').onclick = () => { S.texts = { ...DEFAULT_TEXTS }; save(); renderBackup(); };
+  renderCloud();
   $('#storeInfo').textContent = idbOK ? `目前：${WS === 'main' ? '正式資料' : '測試副本'}，${S.players.length} 位舞者、${S.events.length} 屆賽果。` : '⚠ 這個瀏覽器不能長期存資料，關掉頁面就會消失，請務必下載備份。';
 }
 $('#bkOut').onclick = async ev => {
@@ -756,7 +757,7 @@ $('#bkOut').onclick = async ev => {
     const photos = {};
     for (const p of S.players) if (p.photo) {
       if (p.photo.startsWith('asset:')) { const bl = await (await fetch(p.photo.slice(6))).blob(); photos[p.photo] = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(bl); }); }
-      else { const d = await store.get(WS + ':photo:' + p.photo); if (d) photos[p.photo] = d; }
+      else { const d = await photoSrc(p.photo); if (d) photos[p.photo] = d; }
     }
     const out = { app: 'jiao-power-ranking', format: 1, exportedAt: new Date().toISOString(), workspace: WS, state: S, photos };
     await saveFile(`JIAO_戰力積分簿_備份_${WS === 'main' ? '正式' : '測試'}_${dateTag()}.json`, new Blob([JSON.stringify(out)], { type: 'application/json' }));
@@ -775,7 +776,7 @@ $('#bkIn').onchange = async ev => {
     if (data) await store.set(WS + ':photo:' + p.photo, data); else p.photo = null;
   }
   S = st; S.texts = { ...DEFAULT_TEXTS, ...(S.texts || {}) }; S.events = S.events || []; S.annual = S.annual || { year: new Date().getFullYear(), locked: null, order17: [], confirmed17: false };
-  photoCache.clear(); await store.set(WS + ':state', S); toast('已還原'); render();
+  photoCache.clear(); await store.set(WS + ':state', S); if (WS === 'main') save(); toast('已還原'); render();
 };
 $('#wsMain').onclick = async () => { await loadWS('main'); render(); toast('已切到正式資料'); };
 $('#wsTest').onclick = async () => { await loadWS('test'); render(); toast('已切到測試副本'); };
@@ -787,6 +788,167 @@ $('#wsCopy').onclick = async () => {
   await store.set('test:state', JSON.parse(JSON.stringify(m))); await loadWS('test'); render(); toast('測試副本已建立，現在用的是測試副本');
 };
 
+/* ---------- cloud sync (Supabase) ---------- */
+const SB_URL = 'https://zdlbukaspgdssarljssh.supabase.co', SB_KEY = 'sb_publishable_0fseQa2mCto7gvyec0-6yw_5Nu57msl';
+const sb = (() => { try { return window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false } }); } catch (e) { return null; } })();
+const CL = { ver: 0, dirty: false, pushing: false, again: false, status: 'init', pinSet: null, at: null, by: null, pending: null, warned: false, uploaded: new Set(), photoReq: new Map() };
+const lsGet = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
+const PIN = () => lsGet('jiao-pin');
+function normState(s) {
+  s.texts = { ...DEFAULT_TEXTS, ...(s.texts || {}) }; s.events = s.events || []; s.players = s.players || [];
+  s.annual = s.annual || { year: new Date().getFullYear(), locked: null, order17: [], confirmed17: false };
+  return s;
+}
+function setSync(st) {
+  CL.status = st;
+  const b = $('#syncBadge'); if (!b) return;
+  const m = { init: ['☁ 連線中', ''], ok: ['☁ 已同步', 'ok'], busy: ['☁ 同步中…', ''], off: ['☁ 離線，連線後自動同步', 'bad'], ro: ['☁ 唯讀・修改不會同步', 'bad'], err: ['☁ 同步失敗', 'bad'], conflict: ['☁ 有衝突，點我處理', 'bad'] }[st] || ['☁', ''];
+  b.textContent = m[0]; b.className = m[1];
+  if (TAB === 'backup' && !dlg.open) renderCloud();
+}
+async function cloudPhoto(ref) {
+  if (!sb || !ref || ref.startsWith('asset:')) return null;
+  if (!CL.photoReq.has(ref)) CL.photoReq.set(ref, (async () => {
+    try {
+      const { data, error } = await sb.from('photo').select('data').eq('id', ref).maybeSingle();
+      if (error || !data) { CL.photoReq.delete(ref); return null; }
+      CL.uploaded.add(ref); store.set('main:photo:' + ref, data.data); return data.data;
+    } catch (e) { CL.photoReq.delete(ref); return null; }
+  })());
+  return CL.photoReq.get(ref);
+}
+async function uploadPhotos(st) {
+  for (const p of st.players) {
+    const ref = p.photo; if (!ref || ref.startsWith('asset:') || CL.uploaded.has(ref)) continue;
+    const d = await store.get('main:photo:' + ref); if (!d) continue;
+    const { data, error } = await sb.rpc('put_photo', { p_id: ref, p_data: d, p_pin: PIN() });
+    if (error) throw error; if (!data) throw Object.assign(new Error('pin'), { pin: true });
+    CL.uploaded.add(ref);
+  }
+  store.set('cloud:uploaded', [...CL.uploaded]);
+}
+async function cloudPush(force = false) {
+  if (!sb || !CL.dirty && !force) return;
+  if (!PIN()) { setSync('ro'); if (!CL.warned) { CL.warned = true; toast('這支手機還沒輸入編輯密碼，修改只存在這支手機（到「備份」分頁輸入）', 4200); } return; }
+  if (!navigator.onLine) { setSync('off'); return; }
+  if (CL.pushing) { CL.again = true; return; }
+  CL.pushing = true; CL.again = false; setSync('busy');
+  try {
+    const st = JSON.parse(JSON.stringify(await store.get('main:state') || S));
+    await uploadPhotos(st);
+    const { data, error } = await sb.rpc('save_workspace', { p_id: 'main', p_state: st, p_base: CL.ver, p_pin: PIN(), p_by: lsGet('jiao-who') || null, p_force: force });
+    if (error) throw error;
+    if (data.ok) { CL.ver = data.version; CL.at = new Date().toISOString(); CL.by = lsGet('jiao-who') || null; if (!CL.again) { CL.dirty = false; await store.set('cloud:dirty', false); } await store.set('cloud:ver', CL.ver); setSync('ok'); }
+    else if (data.error === 'pin') { lsSet('jiao-pin', ''); toast('編輯密碼不對或已更改，請重新輸入', 4200); setSync('ro'); }
+    else if (data.error === 'conflict') { setSync('conflict'); CL.pushing = false; return resolveConflict(); }
+  } catch (e) {
+    if (e && e.pin) { lsSet('jiao-pin', ''); toast('編輯密碼不對或已更改，請重新輸入', 4200); setSync('ro'); }
+    else setSync(navigator.onLine ? 'err' : 'off');
+  } finally { CL.pushing = false; }
+  if (CL.again) cloudPush();
+}
+async function fetchRemote() {
+  const { data, error } = await sb.from('workspace').select('state,version,updated_at,updated_by').eq('id', 'main').maybeSingle();
+  if (error) throw error; return data;
+}
+async function applyRemote(row) {
+  if (!row || CL.pushing || row.version <= CL.ver && !CL.dirty) return;
+  if (CL.dirty && !PIN()) { CL.dirty = false; await store.set('cloud:dirty', false); toast('這支手機沒有編輯密碼，已換成雲端最新資料', 3600); }
+  if (CL.dirty) { if (row.version > CL.ver) { setSync('conflict'); resolveConflict(row); } return; }
+  if (WS === 'main' && dlg.open) { CL.pending = row; return; }
+  CL.ver = row.version; CL.at = row.updated_at; CL.by = row.updated_by;
+  const st = normState(row.state); await store.set('main:state', st); await store.set('cloud:ver', CL.ver);
+  if (WS === 'main') { S = st; photoCache.clear(); render(); }
+  setSync('ok');
+}
+let conflictOpen = false;
+async function resolveConflict(row) {
+  if (conflictOpen) return; conflictOpen = true;
+  try {
+    row = row || await fetchRemote();
+    if (!row) { conflictOpen = false; return cloudPush(true); }
+    const who = row.updated_by ? `（${row.updated_by}）` : '';
+    const useCloud = await new Promise(res => openDlg(`<h3>資料有衝突</h3><p style="white-space:pre-line">另一支手機${esc(who)}在 ${esc(new Date(row.updated_at).toLocaleString())} 改過資料，而這支手機也有還沒同步的修改。\n要用哪一份？</p><div class="row"><button class="pri" id="cCloud">用雲端最新的（放棄這支手機的修改）</button><button class="dan" id="cMine">用這支手機的（覆蓋雲端）</button></div>`, el => { el.querySelector('#cCloud').onclick = () => { closeDlg(); res(true); }; el.querySelector('#cMine').onclick = () => { closeDlg(); res(false); }; el.querySelector('.x').onclick = () => { closeDlg(); res(null); }; }));
+    conflictOpen = false;
+    if (useCloud === null) return;
+    if (useCloud) { CL.dirty = false; await store.set('cloud:dirty', false); CL.ver = 0; await applyRemote(row); toast('已載入雲端最新資料'); }
+    else { CL.ver = row.version; await cloudPush(true); toast('已用這支手機的資料覆蓋雲端'); }
+  } catch (e) { conflictOpen = false; setSync('err'); }
+}
+async function cloudSync() {
+  if (!sb) return;
+  if (!navigator.onLine) return setSync('off');
+  try {
+    const row = await fetchRemote();
+    if (!row) { if (CL.dirty || PIN()) { CL.dirty = true; return cloudPush(); } return setSync(PIN() ? 'ok' : 'ro'); }
+    if (CL.dirty) { if (row.version === CL.ver) return cloudPush(); return applyRemote(row); }
+    if (row.version !== CL.ver) { CL.ver = 0; await applyRemote(row); } else { CL.at = row.updated_at; CL.by = row.updated_by; setSync(PIN() ? 'ok' : 'ro'); }
+  } catch (e) { setSync(navigator.onLine ? 'err' : 'off'); }
+}
+async function cloudInit() {
+  if (!sb) { setSync('err'); return; }
+  CL.ver = +(await store.get('cloud:ver')) || 0; CL.dirty = !!(await store.get('cloud:dirty'));
+  (await store.get('cloud:uploaded') || []).forEach(x => CL.uploaded.add(x));
+  // first run after the update: this phone's existing data counts as unsynced so the first editor can upload it
+  if (!CL.ver && (await store.get('cloud:seen')) == null) { CL.dirty = !!(await store.get('main:state')); await store.set('cloud:seen', 1); await store.set('cloud:dirty', CL.dirty); }
+  try { const { data, error } = await sb.rpc('pin_status'); if (!error && data) CL.pinSet = !!data.set; } catch (e) {}
+  await cloudSync();
+  sb.channel('ws-main').on('postgres_changes', { event: '*', schema: 'public', table: 'workspace', filter: 'id=eq.main' }, async p => {
+    const n = p.new; if (!n || !n.version || n.version === CL.ver || CL.pushing) return;
+    try { applyRemote(n.state ? n : await fetchRemote()); } catch (e) {}
+  }).subscribe();
+  addEventListener('online', () => cloudSync());
+  setInterval(() => { if (!document.hidden && (CL.status === 'err' || CL.status === 'off' || CL.dirty && CL.status !== 'ro' && CL.status !== 'conflict')) cloudSync(); }, 60000);
+  addEventListener('offline', () => setSync('off'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudSync(); });
+  dlg.addEventListener('close', () => { if (CL.pending) { const r = CL.pending; CL.pending = null; setTimeout(() => applyRemote(r), 50); } });
+  $('#syncBadge').onclick = () => { if (CL.status === 'conflict') return resolveConflict(); document.querySelector('nav button[data-tab="backup"]').click(); };
+}
+function renderCloud() {
+  const box = $('#cloudBox'); if (!box) return;
+  const pin = PIN(), who = lsGet('jiao-who');
+  const st = { init: '連線中…', ok: '已同步', busy: '同步中…', off: '離線中，連上網路後會自動同步', ro: '唯讀（這支手機還沒輸入編輯密碼，修改不會傳到其他手機）', err: '同步失敗，稍後會再試', conflict: '有衝突，請選擇要用哪一份' }[CL.status] || '';
+  const last = CL.at ? `雲端最後更新：${new Date(CL.at).toLocaleString()}${CL.by ? '・' + CL.by : ''}` : '';
+  box.innerHTML = `<p class="note">正式資料會自動同步到每一支打開這個 App 的手機。有編輯密碼的手機才能修改；沒有密碼的手機只能看。測試副本只存在各自手機，不會同步。</p>
+    <p><b>狀態：</b>${esc(st)}${last ? `<br><span class="note">${esc(last)}</span>` : ''}</p>
+    ${CL.pinSet === false ? `<p class="warn">還沒設定編輯密碼。第一個設定的人就是管理者，請家銘先在自己的手機設定。</p>
+      <div class="grid2"><label>新的編輯密碼（至少 4 碼）<input id="pNew" type="password" autocomplete="new-password"></label><label>你的名字（顯示是誰改的）<input id="pWho" value="${esc(who)}"></label></div>
+      <div class="row"><button class="pri" id="pSet">設定密碼並把這支手機的資料傳上雲端</button></div>`
+    : pin ? `<p>這支手機已輸入編輯密碼${who ? `（${esc(who)}）` : ''}，可以修改。</p>
+      <div class="row"><button id="pOut">登出（這支手機改成唯讀）</button><button id="cPull">從雲端重新載入</button><button class="dan" id="cForce">用這支手機的資料覆蓋雲端</button></div>
+      <details style="margin-top:10px"><summary>更改編輯密碼</summary><div class="grid2"><label>新密碼（至少 4 碼）<input id="pChg" type="password" autocomplete="new-password"></label></div><div class="row"><button id="pChgB">更改</button></div><p class="note">改了之後，其他手機要重新輸入新密碼才能修改。</p></details>`
+    : `<div class="grid2"><label>編輯密碼<input id="pIn" type="password" autocomplete="current-password"></label><label>你的名字（顯示是誰改的）<input id="pWho" value="${esc(who)}"></label></div>
+      <div class="row"><button class="pri" id="pGo">輸入密碼開始編輯</button><button id="cPull">從雲端重新載入</button></div>`}`;
+  const on = (id, fn) => { const e = box.querySelector('#' + id); if (e) e.onclick = fn; };
+  on('pSet', async () => {
+    const v = box.querySelector('#pNew').value.trim(), w = box.querySelector('#pWho').value.trim(); if (v.length < 4) return toast('密碼至少 4 碼');
+    if (!await ask(`把這支手機現在的正式資料（${(await store.get('main:state') || S).players.length} 位舞者）設為雲端正式資料，之後所有手機都會看到這份？`, '確定')) return;
+    try { const { data, error } = await sb.rpc('set_pin', { p_new: v, p_old: null }); if (error || !data) throw error || new Error();
+      lsSet('jiao-pin', v); lsSet('jiao-who', w); CL.pinSet = true; CL.dirty = true; await cloudPush(true); toast('密碼已設定，資料已傳上雲端'); }
+    catch (e) { toast('設定失敗，可能已經有人設定過密碼'); try { const { data, error } = await sb.rpc('pin_status'); if (!error && data) CL.pinSet = !!data.set; } catch (x) {} }
+    renderCloud();
+  });
+  on('pGo', async () => {
+    const v = box.querySelector('#pIn').value.trim(), w = box.querySelector('#pWho').value.trim(); if (!v) return;
+    try { const { data, error } = await sb.rpc('check_pin', { p_pin: v }); if (error) throw error; if (!data) return toast('密碼不對');
+      lsSet('jiao-pin', v); lsSet('jiao-who', w); CL.warned = false; toast('已可編輯，修改會同步到所有手機'); await cloudSync(); }
+    catch (e) { toast(String(e?.message || '').includes('locked') ? '輸錯太多次，請 10 分鐘後再試' : '連不上雲端，請確認網路'); }
+    renderCloud();
+  });
+  on('pOut', () => { lsSet('jiao-pin', ''); setSync('ro'); renderCloud(); });
+  on('cPull', async () => {
+    if (CL.dirty && !await ask('這支手機有還沒同步的修改，重新載入會放棄這些修改。確定？', '重新載入', true)) return;
+    try { const row = await fetchRemote(); if (!row) return toast('雲端還沒有資料'); CL.dirty = false; await store.set('cloud:dirty', false); CL.ver = 0; await applyRemote(row); toast('已載入雲端資料'); } catch (e) { toast('連不上雲端，請確認網路'); }
+  });
+  on('cForce', async () => { if (!await ask('用這支手機的正式資料覆蓋雲端？其他手機會跟著變成這一份。', '覆蓋', true)) return; CL.dirty = true; await cloudPush(true); toast('已覆蓋雲端'); });
+  on('pChgB', async () => {
+    const v = box.querySelector('#pChg').value.trim(); if (v.length < 4) return toast('密碼至少 4 碼');
+    try { const { data, error } = await sb.rpc('set_pin', { p_new: v, p_old: PIN() }); if (error || !data) throw error || new Error(); lsSet('jiao-pin', v); toast('密碼已更改'); } catch (e) { toast('更改失敗'); }
+    renderCloud();
+  });
+}
+
 /* ---------- main ---------- */
 function render() {
   if (TAB === 'board') renderBoard(); else if (TAB === 'players') renderPlayers(); else if (TAB === 'events') renderEvents(); else if (TAB === 'annual') renderAnnual(); else renderBackup();
@@ -794,7 +956,7 @@ function render() {
 }
 (async () => {
   let ws = 'main'; try { ws = localStorage.getItem('jiao-ws') || 'main'; } catch (e) {}
-  await loadWS(ws); render();
+  await loadWS(ws); render(); cloudInit();
   // expose for automated checks
   window.__jiao = { compute: () => compute(), S: () => S, drawPoster, drawBracket, drawAnnual, renderTo, setWin, setSlot, evResult };
 })();
