@@ -50,6 +50,12 @@ function defaultState() {
     events: [], annual: { year: new Date().getFullYear(), locked: null, order17: [], confirmed17: false }
   };
 }
+const HALF = { '澤元': 'half_zeyuan', '力喆': 'half_lizhe', '小伯': 'half_xiaobo', '頤漩': 'half_yixuan' };
+function mergeHalf(s) {
+  if (s.halfV1) return false;
+  s.players.forEach(p => { const h = HALF[p.name]; if (h && (!p.photo || p.photo.startsWith('asset:assets/photo_card'))) { p.photo = 'asset:assets/' + h + '.jpg'; p.crop = { z: 1, x: 0, y: -0.6 }; } });
+  s.halfV1 = true; return true;
+}
 function mergeSeed2(s) {
   if (s.seed2) return false;
   const has = n => s.players.some(o => [o.name, ...(o.aliases || [])].some(m => norm(m) === norm(n)));
@@ -63,7 +69,7 @@ async function loadWS(ws) {
   WS = ws;
   let s = await store.get(ws + ':state');
   if (!s) { s = ws === 'main' ? defaultState() : JSON.parse(JSON.stringify(await store.get('main:state') || defaultState())); await store.set(ws + ':state', s); }
-  if (mergeSeed2(s)) await store.set(ws + ':state', s);
+  { const a = mergeSeed2(s), b = mergeHalf(s); if (a || b) await store.set(ws + ':state', s); }
   s.texts = { ...DEFAULT_TEXTS, ...(s.texts || {}) };
   s.annual = s.annual || { year: new Date().getFullYear(), locked: null, order17: [], confirmed17: false };
   S = s; photoCache.clear();

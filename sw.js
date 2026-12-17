@@ -1,6 +1,6 @@
-const V = 'jiao-rank-v5';
+const V = 'jiao-rank-v6';
 const CORE = ['./', './index.html', './app.js', './manifest.webmanifest', './vendor/jszip.min.js',
-  './assets/bg1.jpg', './assets/bg2.jpg', './assets/bracket_bg.jpg', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png',
+  './assets/bg1.jpg', './assets/bg2.jpg', './assets/bracket_bg.jpg', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png', './assets/half_zeyuan.jpg', './assets/half_lizhe.jpg', './assets/half_xiaobo.jpg', './assets/half_yixuan.jpg',
   ...['gold_15', 'gold_24', 'silver_15', 'silver_24'].map(n => `./assets/medal_${n}.png`),
   ...Array.from({ length: 16 }, (_, i) => `./assets/photo_card${String(i + 1).padStart(2, '0')}.png`)];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
