@@ -1,4 +1,4 @@
-const V = 'jiao-rank-v7';
+const V = 'jiao-rank-v8';
 const CORE = ['./', './index.html', './app.js', './manifest.webmanifest', './vendor/jszip.min.js', './vendor/supabase.min.js',
   './assets/bg1.jpg', './assets/bg2.jpg', './assets/bracket_bg.jpg', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png', './assets/half_zeyuan.jpg', './assets/half_lizhe.jpg', './assets/half_xiaobo.jpg', './assets/half_yixuan.jpg',
   ...['gold_15', 'gold_24', 'silver_15', 'silver_24'].map(n => `./assets/medal_${n}.png`),
