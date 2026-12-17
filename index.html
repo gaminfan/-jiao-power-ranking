@@ -24,6 +24,10 @@ header{padding-top:max(14px,env(safe-area-inset-top))!important;background:linea
 .top h1{font:900 22px/1.1 "Noto Sans TC",sans-serif;margin:0;flex:1}
 .top h1 span{font:400 15px Anton,sans-serif;color:var(--gold);display:block;letter-spacing:.02em}
 #wsBadge{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--gold);color:var(--gold)}
+.badges{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+#syncBadge{font-size:12px;padding:4px 9px;border-radius:99px;border:1px solid var(--line);color:#bfb3cc;cursor:pointer;white-space:nowrap}
+#syncBadge.ok{border-color:#3f8f5a;color:#8fe0a8}
+#syncBadge.bad{border-color:#ff6b6b;color:#ffb3b3}
 #wsBadge.test{background:#ff6b6b;color:#1a0b0b;border-color:#ff6b6b}
 nav{display:flex;gap:4px;max-width:1240px;margin:10px auto 0;overflow-x:auto}
 nav button{flex:none;background:none;border:0;color:var(--sub);font:700 15px "Noto Sans TC";padding:10px 14px;border-bottom:3px solid transparent;cursor:pointer;min-height:44px}
@@ -92,7 +96,7 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
 <header>
   <div class="top">
     <h1><span>JIAO POWER RANKING</span>釂就是街舞｜戰力積分簿</h1>
-    <span id="wsBadge">正式資料</span>
+    <span class="badges"><span id="syncBadge">☁ 連線中</span><span id="wsBadge">正式資料</span></span>
   </div>
   <nav role="tablist">
     <button role="tab" data-tab="board" aria-selected="true">戰力榜</button>
@@ -167,8 +171,12 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
   <section id="tab-backup" hidden>
     <h2>備份與設定</h2>
     <div class="card">
+      <h3 style="margin-top:0">多支手機同步</h3>
+      <div id="cloudBox"></div>
+    </div>
+    <div class="card">
       <h3 style="margin-top:0">資料存在哪裡</h3>
-      <p class="note">資料存在你現在用的這個瀏覽器裡，不會自動跨裝置同步。換手機或清除瀏覽器資料前，先下載「含照片的 JSON 備份」，到新裝置再還原。iPhone 的 Safari 太久沒打開也可能清掉資料，建議每次賽後備份一次。</p>
+      <p class="note">正式資料會同步到雲端，每支手機也各存一份，沒網路時照樣能看能改，連上網路再自動同步。仍建議每次賽後下載一份「含照片的 JSON 備份」留底。</p>
       <p class="note" id="storeInfo"></p>
       <div class="row">
         <button class="pri" id="bkOut">下載含照片的 JSON 備份</button>
@@ -200,6 +208,7 @@ td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
 <div id="toast" role="status"></div>
 <input type="file" id="oneIn" accept="image/*" hidden>
 <script src="vendor/jszip.min.js"></script>
+<script src="vendor/supabase.min.js"></script>
 <script src="app.js"></script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
