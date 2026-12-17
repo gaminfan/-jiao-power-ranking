@@ -159,7 +159,7 @@ async function setPhoto(p, file) {
   const d = await fileToDataURL(file); const id = uid();
   await store.set(WS + ':photo:' + id, d);
   if (p.photo && !p.photo.startsWith('asset:')) store.del(WS + ':photo:' + p.photo);
-  p.photo = id; p.crop = { z: 1, x: 0, y: 0 }; save();
+  p.photo = id; p.crop = { z: 1, x: 0, y: -0.6 }; save();
 }
 
 /* ---------- canvas drawing ---------- */
@@ -185,6 +185,7 @@ function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect
 function drawPhoto(ctx, img, x, y, w, h, crop, clip, name) {
   ctx.save(); clip(); ctx.clip();
   if (img) {
+    if ((crop?.z || 1) < 1) { const g = ctx.createLinearGradient(x, y, x, y + h); g.addColorStop(0, '#2a1d3a'); g.addColorStop(1, '#120d18'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); }
     const z = crop?.z || 1, s = Math.max(w / img.naturalWidth, h / img.naturalHeight) * z, dw = img.naturalWidth * s, dh = img.naturalHeight * s;
     ctx.drawImage(img, x + (w - dw) / 2 - (crop?.x || 0) * (dw - w) / 2, y + (h - dh) / 2 - (crop?.y || 0) * (dh - h) / 2, dw, dh);
   } else {
@@ -254,9 +255,9 @@ async function drawPoster(ctx, page, C) {
     ctx.save(); rr(ctx, x0, y0, 518, 196, 22); ctx.clip();
     txt(ctx, rk, x0 + 504, y0 + 150, { font: F.anton(230), fill: seed ? GOLD : '#c878ff', alpha: seed ? .102 : .063, align: 'right' });
     ctx.restore();
-    drawPhoto(ctx, imgs[j + 1], x0 + 14, y0 + 14, 168, 168, it.p.crop, () => rr(ctx, x0 + 14, y0 + 14, 168, 168, 16), it.p.name);
-    ctx.save(); ctx.strokeStyle = seed ? GOLD : '#965ad2'; ctx.lineWidth = 3; rr(ctx, x0 + 15.5, y0 + 15.5, 165, 165, 15); ctx.stroke(); ctx.restore();
-    const tx = x0 + 208;
+    drawPhoto(ctx, imgs[j + 1], x0 + 10, y0 + 10, 144, 176, it.p.crop, () => rr(ctx, x0 + 10, y0 + 10, 144, 176, 14), it.p.name);
+    ctx.save(); ctx.strokeStyle = seed ? GOLD : '#965ad2'; ctx.lineWidth = 3; rr(ctx, x0 + 11.5, y0 + 11.5, 141, 173, 13); ctx.stroke(); ctx.restore();
+    const tx = x0 + 176;
     txt(ctx, 'NO.', tx, y0 + 54, { font: F.anton(26), fill: seed ? '#966e32' : '#9678be' });
     txt(ctx, rk, tx + 44, y0 + 54, seed ? { font: F.anton(48), gold: true, size: 48 } : { font: F.anton(48), fill: '#e1c8ff' });
     if (seed) txt(ctx, 'NEXT SEED', x0 + 444.2, y0 + 48, { font: F.anton(22), fill: INK, align: 'center' });
@@ -554,11 +555,11 @@ function editPlayer(id, isNew) {
   openDlg(`
     <h2>${isNew ? '新增舞者' : '編輯舞者'}</h2>
     <div class="row" style="align-items:flex-start;gap:14px">
-      <canvas id="pc" class="thumb" width="336" height="336"></canvas>
+      <canvas id="pc" class="thumb" width="288" height="352"></canvas>
       <div style="flex:1 1 200px">
         <button class="pri" id="upB">${p.photo ? '換照片' : '上傳照片'}</button>
         ${p.photo ? '<button class="dan" id="rmB">移除照片</button>' : ''}
-        <label style="margin-top:8px">放大 <input type="range" id="cz" min="1" max="3" step=".02" value="${p.crop?.z || 1}"></label>
+        <p class="note" style="margin:6px 0 0">建議上傳半身照（腰部以上），預設會對齊上方，讓頭和上半身都入鏡。</p><label style="margin-top:8px">放大 <input type="range" id="cz" min="0.6" max="3" step=".02" value="${p.crop?.z || 1}"></label>
         <label>左右 <input type="range" id="cx" min="-1" max="1" step=".02" value="${p.crop?.x || 0}"></label>
         <label>上下 <input type="range" id="cy" min="-1" max="1" step=".02" value="${p.crop?.y || 0}"></label>
       </div>
@@ -577,9 +578,9 @@ function editPlayer(id, isNew) {
     <div class="row" style="margin-top:14px"><button class="pri" id="svB">儲存</button><button data-close>取消</button><button class="dan" id="delB">刪除這位舞者</button></div>`, async el => {
     const pc = el.querySelector('#pc'), cz = el.querySelector('#cz'), cx = el.querySelector('#cx'), cy = el.querySelector('#cy');
     let ref = p.photo, img = await photoImg(ref);
-    const draw = () => { const ctx = pc.getContext('2d'); ctx.clearRect(0, 0, 336, 336); drawPhoto(ctx, img, 0, 0, 336, 336, { z: +cz.value, x: +cx.value, y: +cy.value }, () => rr(ctx, 0, 0, 336, 336, 32), el.querySelector('#fn').value); };
+    const draw = () => { const ctx = pc.getContext('2d'); ctx.clearRect(0, 0, 288, 352); drawPhoto(ctx, img, 0, 0, 288, 352, { z: +cz.value, x: +cx.value, y: +cy.value }, () => rr(ctx, 0, 0, 288, 352, 28), el.querySelector('#fn').value); };
     draw(); [cz, cx, cy].forEach(i => i.oninput = draw); el.querySelector('#fn').oninput = draw;
-    el.querySelector('#upB').onclick = () => { const fi = $('#oneIn'); fi.onchange = async () => { const f = fi.files[0]; fi.value = ''; if (!f) return; await setPhoto(p, f); photoCache.clear(); ref = p.photo; img = await photoImg(ref); cz.value = 1; cx.value = 0; cy.value = 0; draw(); toast('照片已更新'); render(); }; fi.click(); };
+    el.querySelector('#upB').onclick = () => { const fi = $('#oneIn'); fi.onchange = async () => { const f = fi.files[0]; fi.value = ''; if (!f) return; await setPhoto(p, f); photoCache.clear(); ref = p.photo; img = await photoImg(ref); cz.value = 1; cx.value = 0; cy.value = -0.6; draw(); toast('照片已更新'); render(); }; fi.click(); };
     el.querySelector('#rmB') && (el.querySelector('#rmB').onclick = async () => { if (!await ask('移除這位舞者的照片？', '移除', true)) return; if (!p.photo.startsWith('asset:')) store.del(WS + ':photo:' + p.photo); p.photo = null; save(); render(); });
     el.querySelector('#svB').onclick = () => {
       const nm = el.querySelector('#fn').value.trim(); if (!nm) { toast('名字不能空白'); return; }
